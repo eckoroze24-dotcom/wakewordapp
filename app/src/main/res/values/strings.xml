@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Hark</string>
+    <string name="app_name">rusina</string>
     <string name="default_wake_word">hark</string>
     <string name="seek_bar_title">Sensitivity:</string>
     <string name="return_label">Go Back</string>
