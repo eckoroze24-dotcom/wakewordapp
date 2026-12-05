@@ -5,7 +5,10 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -54,7 +57,20 @@ class ListenerEngine(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = { SystemClock.elapsedRealtime() },
-) {
+) {    private val mainHandler = Handler(Looper.getMainLooper())
+    private var textToSpeech: TextToSpeech? = null
+
+    @Volatile
+    private var ttsReady = false
+
+    init {
+        textToSpeech = TextToSpeech(application) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val languageStatus = textToSpeech?.setLanguage(Locale.US)
+                ttsReady = languageStatus != null && languageStatus >= 0
+            }
+        }
+    }
     private val _state = MutableStateFlow(EngineState())
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
@@ -98,7 +114,7 @@ class ListenerEngine(
                 lastDetectionAt = time
 
                 _state.update { it.copy(wakeWordTriggered = text, micState = MicState.OFF) }
-                chimePlayer.play(alertSettings)
+                speakWakeWordResponse()
                 vibrateForWakeWord()
                 postWakeWordNotification()
                 // Stop and start again to clear the hypothesis buffer for the next detection
@@ -222,7 +238,30 @@ class ListenerEngine(
             _state.update { it.copy(micState = MicState.DISABLED_NO_PERMISSION) }
         }
     }
+    private fun speakWakeWordResponse() {
+        val engine = textToSpeech
 
+        if (!ttsReady || engine == null) {
+            chimePlayer.play(alertSettings)
+            return
+        }
+
+        val result = engine.speak(
+            "I'm here! Rusina is right here!",
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "rusina_response"
+        )
+
+        if (result == TextToSpeech.ERROR) {
+            chimePlayer.play(alertSettings)
+        } else {
+            mainHandler.postDelayed(
+                { chimePlayer.play(alertSettings) },
+                2500L
+            )
+        }
+    }
     private fun vibrateForWakeWord() {
         val pattern = NotificationUtils.VIBRATION_PATTERN
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
